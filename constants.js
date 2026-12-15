@@ -32,6 +32,9 @@ export const defaultSettings = Object.freeze({
     speech_pause: 1.5,  // seconds of in-speech silence before recording cutoff
     max_recording: 120, // seconds maximum recording length (safety cap)
     volume_threshold: 25, // analyser volume required to detect speech
+    // Cook (Chat Completion only)
+    cook_nudge_role: 'system',
+    cook_nudge_text: '[Continue your last message without repeating its original content.]',
     // Formatting
     quote_speech: false // wrap transcribed text in quotation marks
 });

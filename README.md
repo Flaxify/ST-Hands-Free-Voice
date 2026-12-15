@@ -84,6 +84,16 @@ Once installed, open **Extensions → Hands-Free Voice** in the SillyTavern side
 | **Speech Pause Tolerance (s)** | How long a mid-speech pause is allowed before recording stops. Default: 1.5s |
 | **Max Recording Length (s)** | Hard cap on recording time — prevents the mic running indefinitely. Default: 120s |
 
+### Cook / Auto-Continue (Chat Completion)
+
+When the silence timeout expires, Hands-Free Voice starts a normal character generation. The optional continuation message is appended immediately before the Chat Completion request is sent, not stored as a chat message. Each generation still creates a separate character message for TTS.
+
+- **System (default):** uses the same default continuation text as SillyTavern's native Continue nudge.
+- **User (experimental compatibility):** sends the continuation instruction with the user role; model and provider behavior may differ.
+- **Off:** preserves the previous Cook behavior.
+
+The continuation text is editable. Ordinary typed or transcribed replies, background summaries and Text Completion are unchanged. This late request hook may not appear in Prompt Inspector; use the browser Network request payload for verification. The additional prompt consumes a small amount of context; avoid long continuation instructions near the context limit. Reasoning and provider behavior are not guaranteed.
+
 ### Formatting
 
 | Field | Description |

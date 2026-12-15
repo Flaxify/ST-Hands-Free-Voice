@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.8.1] - Pre-release
+
+- Add a configurable request-only Cook continuation message for Chat Completion (system by default, optional user role or legacy off).
+- Preserve separate assistant messages and the existing TTS cycle.
+- Await microphone cleanup before Cook, reject overlapping Cook calls, skip unsent drafts, and clean up the temporary request listener even after failed generation.
+
 ## [2.0.0] - Upcoming
 
 ST-Hands-Free-Voice 2.0.0 is the first maintained stable release line for the extension. It keeps the original hands-free voice loop, but makes the experience safer, clearer, and more consistent inside SillyTavern.

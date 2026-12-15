@@ -71,6 +71,18 @@ export function addSettingsPanel() {
                 <small>Lower values trigger on quieter sound. Default: 25.</small>
 
                 <hr>
+                <b>Cook / Auto-Continue</b>
+                <label>Continuation message role (Chat Completion)</label>
+                <select id="hf_cook_nudge_role" class="text_pole">
+                    <option value="system">System (default)</option>
+                    <option value="user">User (experimental compatibility)</option>
+                    <option value="off">Off (legacy behavior)</option>
+                </select>
+                <label>Continuation message</label>
+                <textarea id="hf_cook_nudge_text" class="text_pole" rows="3" maxlength="1000"></textarea>
+                <small>Only added to the outgoing Cook request. Not saved in chat history. Each Cook still creates a new character message.</small>
+
+                <hr>
                 <b>Formatting</b>
 
                 <label><input type="checkbox" id="hf_quote_speech"> Wrap speech in quotation marks</label>
@@ -136,6 +148,16 @@ function bindSettingsUI() {
 
     $('#hf_volume_threshold').val(settings.volume_threshold).on('input', function () {
         settings.volume_threshold = parseFloat(this.value) || defaultSettings.volume_threshold;
+        context.saveSettingsDebounced();
+    });
+
+    $('#hf_cook_nudge_role').val(settings.cook_nudge_role).on('change', function () {
+        settings.cook_nudge_role = this.value;
+        context.saveSettingsDebounced();
+    });
+
+    $('#hf_cook_nudge_text').val(settings.cook_nudge_text).on('input', function () {
+        settings.cook_nudge_text = this.value;
         context.saveSettingsDebounced();
     });
 

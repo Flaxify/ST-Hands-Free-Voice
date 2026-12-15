@@ -10,5 +10,6 @@ export const runtimeState = {
     isListening: false,
     isStopping: false,
     isTranscribing: false,
+    isCooking: false,
     ttsEndTimer: null
 };

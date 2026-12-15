@@ -3,7 +3,7 @@ import { initializeSettings } from './settings.js';
 import { addSettingsPanel, forceHandsFreeOff } from './ui.js';
 import { hookAudioElement } from './tts.js';
 
-console.log("🚀 Hands-Free Voice v2.8 loaded");
+console.log("🚀 Hands-Free Voice v2.8.1 loaded");
 
 jQuery(() => {
     eventSource.on(event_types.APP_READY, async () => {
@@ -22,6 +22,6 @@ jQuery(() => {
             forceHandsFreeOff('character changed');
         });
 
-        console.log("🎤 Hands-Free Voice v2.8 ready");
+        console.log("🎤 Hands-Free Voice v2.8.1 ready");
     });
 });
