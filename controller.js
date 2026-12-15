@@ -41,7 +41,7 @@ export async function autoContinue() {
 
         const { cook_nudge_role: role, cook_nudge_text: text } = getSettings();
 
-        if (context.mainApi === 'openai' && ['system', 'user'].includes(role) && text?.trim()) {
+        if (context.mainApi === 'openai' && ['system', 'user', 'double'].includes(role) && text?.trim()) {
             if (readyEvent) {
                 let injected = false;
                 listener = payload => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.8.2] - Pre-release
+
+- Add experimental Double Cook mode: a request-only system nudge followed by a genuinely empty user turn. Existing modes and the default remain unchanged.
+
 ## [2.8.1] - Pre-release
 
 - Add a configurable request-only Cook continuation message for Chat Completion (system by default, optional user role or legacy off).

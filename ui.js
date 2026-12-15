@@ -76,11 +76,12 @@ export function addSettingsPanel() {
                 <select id="hf_cook_nudge_role" class="text_pole">
                     <option value="system">System (default)</option>
                     <option value="user">User (experimental compatibility)</option>
+                    <option value="double">Double (experimental)</option>
                     <option value="off">Off (legacy behavior)</option>
                 </select>
                 <label>Continuation message</label>
                 <textarea id="hf_cook_nudge_text" class="text_pole" rows="3" maxlength="1000"></textarea>
-                <small>Only added to the outgoing Cook request. Not saved in chat history. Each Cook still creates a new character message.</small>
+                <small>Only added to the outgoing Cook request. Double sends a system instruction followed by a genuinely empty user message. Provider support may vary. Nothing is saved in chat history. Each Cook still creates a new character message.</small>
 
                 <hr>
                 <b>Formatting</b>

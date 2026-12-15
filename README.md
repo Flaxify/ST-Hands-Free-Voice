@@ -90,6 +90,7 @@ When the silence timeout expires, Hands-Free Voice starts a normal character gen
 
 - **System (default):** uses the same default continuation text as SillyTavern's native Continue nudge.
 - **User (experimental compatibility):** sends the continuation instruction with the user role; model and provider behavior may differ.
+- **Double (experimental):** appends the continuation instruction as a system message, immediately followed by a user message with `content: ""`. Both are request-only. Providers and optional prompt post-processing may reject, drop, or transform empty messages; no reasoning behavior is guaranteed.
 - **Off:** preserves the previous Cook behavior.
 
 The continuation text is editable. Ordinary typed or transcribed replies, background summaries and Text Completion are unchanged. This late request hook may not appear in Prompt Inspector; use the browser Network request payload for verification. The additional prompt consumes a small amount of context; avoid long continuation instructions near the context limit. Reasoning and provider behavior are not guaranteed.
