@@ -7,8 +7,9 @@ import { forceHandsFreeOff, renderHandsFreeControls } from './ui.js';
 import { reportSetupError, validateSetupBeforeListening } from './validation.js';
 import { appendCookNudge } from './cook-prompt.js';
 
-function sameChat(a, b) {
-    return a.chatId === b.chatId && a.characterId === b.characterId && a.groupId === b.groupId;
+export function sameChat(a, b) {
+    return a.chatId === b.chatId && a.groupId === b.groupId
+        && (a.groupId != null || a.characterId === b.characterId);
 }
 
 function hasDraft() {
@@ -21,7 +22,7 @@ function isCurrent(context, signal) {
 }
 
 export async function onTTSPlaybackEnded() {
-    if (!getSettings().enabled || runtimeState.capture || isTTSPlaybackActive()) return;
+    if (!getSettings().enabled || runtimeState.storywriter || runtimeState.capture || isTTSPlaybackActive()) return;
 
     // Reserve this turn before the permission prompt. Its signal follows the audio
     // all the way to the chat, even across a quick disable and re-enable.
@@ -86,8 +87,9 @@ function pauseForDraft() {
     return forceHandsFreeOff('unsent draft');
 }
 
-export async function autoContinue() {
-    const signal = runtimeState.capture?.signal;
+export async function autoContinue(story = null) {
+    if (runtimeState.storywriter !== story) return;
+    const signal = story?.controller.signal ?? runtimeState.capture?.signal;
     if (!signal || runtimeState.isCooking || !getSettings().enabled) return;
     runtimeState.isCooking = true;
     const context = getContext();
@@ -96,7 +98,7 @@ export async function autoContinue() {
 
     try {
         // Finish microphone cleanup before triggering a new generation.
-        await stopMicrophone();
+        if (!story) await stopMicrophone();
         if (!isCurrent(context, signal)) return;
 
         // Never submit an unsent manual draft as part of Cook.
@@ -123,7 +125,19 @@ export async function autoContinue() {
 
         // A send-if-empty user message would prevent the Cook nudge from attaching.
         // Preserve the original generation options for legacy Cook.
-        await context.generate('normal', listener ? { automatic_trigger: true } : undefined);
+        const options = listener || story ? { automatic_trigger: true } : undefined;
+        if (story && context.groupId != null) {
+            // A group can normally generate several replies in a single turn.
+            // Keep the last active speaker, or use the first enabled member.
+            const group = context.groups.find(g => g.id === context.groupId);
+            const members = group.members.filter(id => !group.disabled_members?.includes(id));
+            const speaker = context.chat.at(-1)?.original_avatar;
+            const avatar = members.includes(speaker) ? speaker : members[0];
+            const index = context.characters.findIndex(c => c.avatar === avatar);
+            if (index < 0) throw new Error('No active group speaker');
+            options.force_chid = index;
+        }
+        await context.generate('normal', options);
     } catch {
         if (!isCurrent(context, signal)) return;
         reportSetupError('Auto-continue failed. Hands-Free is off.');
@@ -131,6 +145,6 @@ export async function autoContinue() {
     } finally {
         if (listener) eventSource.removeListener(readyEvent, listener);
         runtimeState.isCooking = false;
-        if (!signal.aborted) await stopListening();
+        if (!story && !signal.aborted) await stopListening();
     }
 }

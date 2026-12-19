@@ -67,6 +67,16 @@ Then reload SillyTavern.
 
 Once installed, open **Extensions → Hands-Free Voice** in the SillyTavern sidebar.
 
+### Storywriter Mode
+
+Enable **Auto Generation** in SillyTavern's built-in TTS and assign a voice to your character. In an open chat, switch on **Storywriter Mode**. It starts immediately when idle. You can also switch it on during narration. The microphone stays off and your timing settings stay unchanged.
+
+While message A plays, Cook writes B into the chat using your existing model, continuation role and prompt. SillyTavern prepares B in its TTS queue. The extension requests C only when B starts playing. Additional paragraphs, voices and audio chunks of the same message do not trigger extra requests. In groups, Storywriter requests one speaker per turn, preferring the last active speaker.
+
+The mode needs a version of SillyTavern that emits `TTS_AUDIO_READY` with message IDs and plays the queue through `tts_audio`. Slow generation, synthesis or browser buffering can still cause a gap. Each turn uses your normal model and TTS quota.
+
+Use the **book button** in the chat bar to stop requesting replies. Switching off Storywriter in the drawer restores the previous hands-free mode. A reply already requested can finish and play. Changing chats or reloading turns the mode off.
+
 ### API Settings
 
 | Field | Description |

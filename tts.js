@@ -2,6 +2,7 @@ import { runtimeState } from './state.js';
 import { getSettings } from './settings.js';
 import { onTTSPlaybackEnded } from './controller.js';
 import { stopListening } from './audio.js';
+import { trackNarration } from './storywriter.js';
 
 /**
  * Wait for ST's <audio id="tts_audio"> element to appear in the DOM,
@@ -14,6 +15,7 @@ export function hookAudioElement() {
         return;
     }
 
+    trackNarration(audio);
     audio.addEventListener('play', () => {
         if (runtimeState.ttsEndTimer) {
             clearTimeout(runtimeState.ttsEndTimer);
@@ -24,7 +26,7 @@ export function hookAudioElement() {
     });
 
     audio.addEventListener('ended', () => {
-        if (!getSettings().enabled) return;
+        if (!getSettings().enabled || runtimeState.storywriter) return;
         if (runtimeState.ttsEndTimer) clearTimeout(runtimeState.ttsEndTimer);
         runtimeState.ttsEndTimer = setTimeout(() => {
             runtimeState.ttsEndTimer = null;

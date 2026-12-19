@@ -3,9 +3,11 @@ import { runtimeState } from './state.js';
 import { getSettings, selectProvider, setCustomEndpoint } from './settings.js';
 import { getContext, isTTSPlaybackActive } from './sillytavern.js';
 import { stopListening } from './audio.js';
+import { setStorywriterEnabled } from './storywriter.js';
 import { validateSetupBeforeListening } from './validation.js';
 
 const CHATBAR_BUTTON_CLASSES = [
+    'fa-book-open',
     'fa-microphone',
     'fa-ear-listen',
     'fa-assistive-listening-systems',
@@ -32,6 +34,11 @@ export function addSettingsPanel() {
             </div>
             <div class="inline-drawer-content">
                 <label><input type="checkbox" id="hf_enabled"> Enable Hands-Free Mode</label>
+
+                <div>
+                    <label><input type="checkbox" id="hf_storywriter"> Storywriter Mode</label>
+                    <small>Start continuous narration with Cook and TTS Auto Generation. Prepares one reply ahead and skips the microphone. Use the book button to stop.</small>
+                </div>
 
                 <hr>
                 <b>API Settings</b>
@@ -111,6 +118,10 @@ function bindSettingsUI() {
 
     $(UI_SELECTORS.enabledToggle).prop('checked', settings.enabled).on('change', function () {
         setHandsFreeEnabled(this.checked);
+    });
+
+    $('#hf_storywriter').on('change', function () {
+        void setStorywriterEnabled(this.checked);
     });
 
     $('#hf_provider').val(settings.provider).on('change', function () {
@@ -253,6 +264,8 @@ export async function forceHandsFreeOff(reason = '') {
     const settings = getSettings();
     const wasEnabled = !!settings.enabled;
 
+    runtimeState.storywriter?.controller.abort();
+    runtimeState.storywriter = null;
     settings.enabled = false;
     context.saveSettingsDebounced();
 
@@ -271,7 +284,9 @@ export function renderHandsFreeControls() {
     const processing = !!runtimeState.isTranscribing;
     const $button = $(UI_SELECTORS.chatbarButton);
 
+    const story = !!runtimeState.storywriter;
     $(UI_SELECTORS.enabledToggle).prop('checked', enabled);
+    $('#hf_storywriter').prop('checked', story);
 
     if (!$button.length) return;
 
@@ -281,7 +296,12 @@ export function renderHandsFreeControls() {
     $button.toggleClass('hf-listening active', active);
     $button.toggleClass('hf-processing', processing);
 
-    if (processing) {
+    if (story) {
+        $button.addClass('fa-book-open active');
+        $button.prop('title', 'Stop Storywriter Mode');
+        $button.attr('aria-label', 'Stop Storywriter Mode');
+        $button.attr('aria-busy', 'false');
+    } else if (processing) {
         $button.addClass('fa-spinner fa-spin');
         $button.prop('title', 'Hands-Free Voice is transcribing');
         $button.attr('aria-label', 'Hands-Free Voice is transcribing');

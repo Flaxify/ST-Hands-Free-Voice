@@ -11,5 +11,6 @@ export const runtimeState = {
     capture: null,
     isTranscribing: false,
     isCooking: false,
+    storywriter: null,
     ttsEndTimer: null
 };

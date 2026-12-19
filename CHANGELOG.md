@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.9.0] - Pre-release
+
+- Add Storywriter Mode to the main extension panel. It uses the existing Cook settings and SillyTavern's TTS queue to prepare one reply ahead during playback.
+- Skip microphone capture and silence delays during narration. Stop with the chat bar's book button or switch back to the previous voice mode in the panel.
+
 ## [2.8.4] - Pre-release
 
 - Keep each provider's key and model separate. Switching providers or editing the custom endpoint turns off listening. Changing the server origin clears its key.
