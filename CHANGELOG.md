@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.4] - Pre-release
+
+- Keep each provider's key and model separate. Switching providers or editing the custom endpoint turns off listening. Changing the server origin clears its key.
+- Cancel stale recordings and pending transcription on disable or chat change. Stop the microphone when another TTS chunk begins.
+- Preserve the browser's audio format, reopen the mic after an empty transcript and show errors when capture or transcription fails.
+- Protect drafts and attachments from automatic sends. Skip extra send-if-empty messages for spoken replies and Cook nudges.
+- Stop logging transcript text and raw provider error bodies.
+
 ## [2.8.3] - Pre-release
 
 - Add a saved transcription language selector for OpenRouter, Groq and local endpoints. Auto keeps the previous detection behavior. Pick a language to guide recognition when the opening words are ambiguous.
