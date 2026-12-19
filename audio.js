@@ -85,20 +85,24 @@ function isMicrophonePermissionError(err) {
 
 export async function startRecording() {
     if (!runtimeState.mediaStream) return;
-    runtimeState.recorder = new MediaRecorder(runtimeState.mediaStream);
+    const recorder = new MediaRecorder(runtimeState.mediaStream);
+    runtimeState.recorder = recorder;
     const chunks = [];
 
-    runtimeState.recorder.ondataavailable = e => chunks.push(e.data);
-    runtimeState.recorder.onstop = async () => {
+    recorder.ondataavailable = e => {
+        if (e.data.size) chunks.push(e.data);
+    };
+    recorder.onstop = async () => {
         runtimeState.isListening = false;
-        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const type = chunks[0]?.type || recorder.mimeType || 'audio/webm';
+        const blob = new Blob(chunks, { type });
         runtimeState.recorder = null;
         clearVolumePoller();
         await releaseAudioResources();
         await transcribeAndSend(blob, stopListening);
     };
 
-    runtimeState.recorder.start();
+    recorder.start();
     renderHandsFreeControls();
 
     const settings = getSettings();
