@@ -8,7 +8,7 @@ export const runtimeState = {
     volumePoller: null,
     voiceDetectionFrame: null,
     isListening: false,
-    isStopping: false,
+    capture: null,
     isTranscribing: false,
     isCooking: false,
     ttsEndTimer: null

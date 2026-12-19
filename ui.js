@@ -1,7 +1,8 @@
 import { PROVIDERS, TRANSCRIPTION_LANGUAGES, UI_SELECTORS, defaultSettings } from './constants.js';
 import { runtimeState } from './state.js';
 import { getSettings, selectProvider, setCustomEndpoint } from './settings.js';
-import { getContext } from './sillytavern.js';
+import { getContext, isTTSPlaybackActive } from './sillytavern.js';
+import { stopListening } from './audio.js';
 import { validateSetupBeforeListening } from './validation.js';
 
 const CHATBAR_BUTTON_CLASSES = [
@@ -221,34 +222,23 @@ function addChatbarMicButton() {
 }
 
 export async function setHandsFreeEnabled(enabled) {
+    if (!enabled) return forceHandsFreeOff('user toggle');
+
     const context = getContext();
     const settings = getSettings();
 
-    settings.enabled = !!enabled;
+    if (!validateSetupBeforeListening()) return forceHandsFreeOff('invalid setup');
+
+    settings.enabled = true;
     context.saveSettingsDebounced();
     renderHandsFreeControls();
-
-    if (!settings.enabled) {
-        console.log("[Hands-Free Voice] Disabled");
-        const { stopListening } = await import('./audio.js');
-        await stopListening();
-        renderHandsFreeControls();
-        return;
-    }
-
-    if (!validateSetupBeforeListening()) {
-        settings.enabled = false;
-        context.saveSettingsDebounced();
-        renderHandsFreeControls();
-        return;
-    }
 
     if (isTTSPlaybackActive()) {
         console.log("[Hands-Free Voice] Enabled; waiting for current TTS playback to finish");
         return;
     }
 
-    if (runtimeState.isListening || runtimeState.recorder) {
+    if (runtimeState.capture) {
         console.log("[Hands-Free Voice] Enabled");
         return;
     }
@@ -266,9 +256,7 @@ export async function forceHandsFreeOff(reason = '') {
     settings.enabled = false;
     context.saveSettingsDebounced();
 
-    const { stopListening } = await import('./audio.js');
     await stopListening();
-    renderHandsFreeControls();
 
     if (wasEnabled && reason) {
         console.log(`[Hands-Free Voice] Disabled; ${reason}`);
@@ -321,11 +309,6 @@ export function renderHandsFreeControls() {
     }
 
     $button.attr('aria-pressed', String(enabled));
-}
-
-function isTTSPlaybackActive() {
-    const audio = document.getElementById('tts_audio');
-    return !!(audio && !audio.paused && !audio.ended && audio.currentTime > 0);
 }
 
 function updateCustomEndpointVisibility() {

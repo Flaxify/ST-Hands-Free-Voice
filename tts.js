@@ -1,6 +1,7 @@
 import { runtimeState } from './state.js';
 import { getSettings } from './settings.js';
 import { onTTSPlaybackEnded } from './controller.js';
+import { stopListening } from './audio.js';
 
 /**
  * Wait for ST's <audio id="tts_audio"> element to appear in the DOM,
@@ -18,16 +19,16 @@ export function hookAudioElement() {
             clearTimeout(runtimeState.ttsEndTimer);
             runtimeState.ttsEndTimer = null;
         }
+        // Another chunk may start after the previous 500 ms grace period.
+        if (runtimeState.capture && !runtimeState.isTranscribing) void stopListening();
     });
 
     audio.addEventListener('ended', () => {
+        if (!getSettings().enabled) return;
         if (runtimeState.ttsEndTimer) clearTimeout(runtimeState.ttsEndTimer);
         runtimeState.ttsEndTimer = setTimeout(() => {
             runtimeState.ttsEndTimer = null;
-            if (getSettings().enabled && !runtimeState.isListening) {
-                console.log("🎤 TTS playback fully ended – starting hands-free listening");
-                onTTSPlaybackEnded();
-            }
+            void onTTSPlaybackEnded();
         }, 500);
     });
 

@@ -1,10 +1,8 @@
 import { defaultSettings, VOLUME_THRESHOLD } from './constants.js';
 import { runtimeState } from './state.js';
 import { getSettings } from './settings.js';
-import { getContext } from './sillytavern.js';
-import { transcribeAndSend } from './transcription.js';
-import { renderHandsFreeControls } from './ui.js';
-import { reportMicrophonePermissionError, validateSetupBeforeListening } from './validation.js';
+import { forceHandsFreeOff, renderHandsFreeControls } from './ui.js';
+import { reportMicrophonePermissionError, reportSetupError, validateSetupBeforeListening } from './validation.js';
 
 function getVolumeThreshold() {
     return Number(getSettings().volume_threshold) || VOLUME_THRESHOLD;
@@ -17,63 +15,61 @@ export function getCurrentVolume() {
     return data.reduce((a, b) => a + b, 0) / data.length;
 }
 
-export async function startVoiceDetection() {
-    if (runtimeState.isListening) return;
+export async function startVoiceDetection(signal, onRecording) {
     if (!validateSetupBeforeListening()) {
-        const settings = getSettings();
-        settings.enabled = false;
-        getContext().saveSettingsDebounced();
-        renderHandsFreeControls();
-        await stopListening();
+        await forceHandsFreeOff('invalid setup');
         return;
     }
 
     try {
-        runtimeState.mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        runtimeState.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-
-        if (runtimeState.audioContext.state === 'suspended') {
-            try {
-                await runtimeState.audioContext.resume();
-            } catch (err) {
-                console.warn("⚠️ AudioContext resume failed:", err);
-            }
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        // Permission prompts can outlive the chat or a quick off/on toggle.
+        if (signal.aborted) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        runtimeState.mediaStream = stream;
+        const context = new (window.AudioContext || window.webkitAudioContext)();
+        runtimeState.audioContext = context;
+        if (context.state === 'suspended') {
+            await context.resume();
+            if (signal.aborted) return;
         }
 
-        runtimeState.sourceNode = runtimeState.audioContext.createMediaStreamSource(runtimeState.mediaStream);
-        runtimeState.analyserNode = runtimeState.audioContext.createAnalyser();
+        runtimeState.sourceNode = context.createMediaStreamSource(stream);
+        runtimeState.analyserNode = context.createAnalyser();
         runtimeState.analyserNode.fftSize = 512;
         runtimeState.sourceNode.connect(runtimeState.analyserNode);
 
         runtimeState.isListening = true;
         renderHandsFreeControls();
-        let speechDetected = false;
 
         const checkLevel = () => {
+            if (signal.aborted || !runtimeState.isListening) return;
             runtimeState.voiceDetectionFrame = null;
-            if (!runtimeState.isListening || speechDetected) return;
             const volume = getCurrentVolume();
             const threshold = getVolumeThreshold();
             if (volume > threshold) {
-                speechDetected = true;
-                console.log("🗣️ Speech detected – recording");
-                if (runtimeState.silenceTimer) {
-                    clearTimeout(runtimeState.silenceTimer);
-                    runtimeState.silenceTimer = null;
+                clearSilenceTimer();
+                try {
+                    startRecording(signal, onRecording);
+                } catch (err) {
+                    handleRecorderError(err);
                 }
-                startRecording();
-                renderHandsFreeControls();
                 return;
             }
             runtimeState.voiceDetectionFrame = requestAnimationFrame(checkLevel);
         };
         runtimeState.voiceDetectionFrame = requestAnimationFrame(checkLevel);
     } catch (err) {
+        if (signal.aborted) return;
         console.error("❌ Mic access failed:", err);
         if (isMicrophonePermissionError(err)) {
             reportMicrophonePermissionError();
+        } else {
+            reportSetupError('Unable to start the microphone. Check your input device and browser settings.');
         }
-        await stopListening();
+        await forceHandsFreeOff('microphone unavailable');
     }
 }
 
@@ -83,8 +79,13 @@ function isMicrophonePermissionError(err) {
         || err?.name === 'SecurityError';
 }
 
-export async function startRecording() {
-    if (!runtimeState.mediaStream) return;
+function handleRecorderError(err) {
+    console.error('[Hands-Free Voice] Recording failed', err);
+    reportSetupError('Audio recording failed. Check your microphone and browser support.');
+    void forceHandsFreeOff('recording failed');
+}
+
+function startRecording(signal, onRecording) {
     const recorder = new MediaRecorder(runtimeState.mediaStream);
     runtimeState.recorder = recorder;
     const chunks = [];
@@ -92,14 +93,18 @@ export async function startRecording() {
     recorder.ondataavailable = e => {
         if (e.data.size) chunks.push(e.data);
     };
+    recorder.onerror = event => {
+        if (!signal.aborted) handleRecorderError(event.error);
+    };
     recorder.onstop = async () => {
+        if (signal.aborted || recorder !== runtimeState.recorder) return;
         runtimeState.isListening = false;
         const type = chunks[0]?.type || recorder.mimeType || 'audio/webm';
         const blob = new Blob(chunks, { type });
         runtimeState.recorder = null;
         clearVolumePoller();
         await releaseAudioResources();
-        await transcribeAndSend(blob, stopListening);
+        if (!signal.aborted) await onRecording(blob);
     };
 
     recorder.start();
@@ -116,7 +121,8 @@ export async function startRecording() {
     // Poll for in-speech silence and max-length cutoff
     clearVolumePoller();
     runtimeState.volumePoller = setInterval(() => {
-        if (!runtimeState.recorder || runtimeState.recorder.state !== "recording") {
+        if (signal.aborted || recorder !== runtimeState.recorder) return;
+        if (recorder.state !== "recording") {
             clearVolumePoller();
             return;
         }
@@ -125,7 +131,7 @@ export async function startRecording() {
         if (Date.now() - startTime >= maxRecordingMs) {
             console.log(`⏱️ Max recording length (${getSettings().max_recording}s) reached – stopping`);
             clearVolumePoller();
-            runtimeState.recorder.stop();
+            recorder.stop();
             return;
         }
 
@@ -136,7 +142,7 @@ export async function startRecording() {
             if (silentFor >= speechPauseMs) {
                 console.log(`🤫 Speech pause (${getSettings().speech_pause}s) reached – stopping recording`);
                 clearVolumePoller();
-                runtimeState.recorder.stop();
+                recorder.stop();
             }
         } else {
             silentFor = 0; // reset on any sound
@@ -163,59 +169,57 @@ function cancelVoiceDetectionFrame() {
 }
 
 async function releaseAudioResources() {
-    if (runtimeState.sourceNode) {
-        try {
-            runtimeState.sourceNode.disconnect();
-        } catch (err) {
-            // The node may already be disconnected during browser teardown.
-        }
-    }
-
-    if (runtimeState.mediaStream) {
-        runtimeState.mediaStream.getTracks().forEach(track => track.stop());
-    }
-
-    if (runtimeState.audioContext) {
-        try {
-            if (runtimeState.audioContext.state !== 'closed') {
-                await runtimeState.audioContext.close();
-            }
-        } catch (err) {
-            console.warn("⚠️ AudioContext close failed:", err);
-        }
-    }
-
+    // Drop shared references before awaiting close(). A new turn can start meanwhile.
+    const { sourceNode, mediaStream, audioContext } = runtimeState;
     runtimeState.mediaStream = null;
     runtimeState.sourceNode = null;
     runtimeState.audioContext = null;
     runtimeState.analyserNode = null;
-    renderHandsFreeControls();
-}
-
-export async function stopListening() {
-    if (runtimeState.isStopping) return;
-    runtimeState.isStopping = true;
 
     try {
-        runtimeState.isListening = false;
-        clearSilenceTimer();
-        clearVolumePoller();
-        cancelVoiceDetectionFrame();
+        sourceNode?.disconnect();
+    } catch {
+        // The node may already be disconnected during browser teardown.
+    }
+    mediaStream?.getTracks().forEach(track => track.stop());
+    renderHandsFreeControls();
 
-        if (runtimeState.recorder && runtimeState.recorder.state === "recording") {
-            runtimeState.recorder.onstop = null;
+    if (audioContext && audioContext.state !== 'closed') {
+        try {
+            await audioContext.close();
+        } catch (err) {
+            console.warn("⚠️ AudioContext close failed:", err);
+        }
+    }
+}
+
+export function stopMicrophone() {
+    runtimeState.isListening = false;
+    clearSilenceTimer();
+    clearVolumePoller();
+    cancelVoiceDetectionFrame();
+
+    const recorder = runtimeState.recorder;
+    runtimeState.recorder = null;
+    if (recorder) {
+        // stop() marks the recorder inactive before the final events are delivered.
+        recorder.onstop = recorder.ondataavailable = recorder.onerror = null;
+        if (recorder.state !== 'inactive') {
             try {
-                runtimeState.recorder.stop();
+                recorder.stop();
             } catch (err) {
                 console.warn("⚠️ Recorder stop failed:", err);
             }
         }
-
-        await releaseAudioResources();
-    } finally {
-        runtimeState.isStopping = false;
     }
+    return releaseAudioResources();
+}
 
-    runtimeState.recorder = null;
-    renderHandsFreeControls();
+export function stopListening() {
+    runtimeState.capture?.abort();
+    runtimeState.capture = null;
+    runtimeState.isTranscribing = false;
+    clearTimeout(runtimeState.ttsEndTimer);
+    runtimeState.ttsEndTimer = null;
+    return stopMicrophone();
 }
