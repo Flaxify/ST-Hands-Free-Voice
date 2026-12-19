@@ -21,11 +21,25 @@ export const PROVIDERS = {
     }
 };
 
+// Two-letter input language codes. Available languages depend on the STT model.
+export const TRANSCRIPTION_LANGUAGES = Object.freeze([
+    'af', 'am', 'ar', 'as', 'az', 'ba', 'be', 'bg', 'bn', 'bo', 'br', 'bs',
+    'ca', 'cs', 'cy', 'da', 'de', 'el', 'en', 'es', 'et', 'eu', 'fa', 'fi',
+    'fo', 'fr', 'gl', 'gu', 'ha', 'he', 'hi', 'hr', 'ht', 'hu', 'hy', 'id',
+    'is', 'it', 'ja', 'jv', 'ka', 'kk', 'km', 'kn', 'ko', 'la', 'lb', 'ln',
+    'lo', 'lt', 'lv', 'mg', 'mi', 'mk', 'ml', 'mn', 'mr', 'ms', 'mt', 'my',
+    'nb', 'ne', 'nl', 'nn', 'no', 'oc', 'pa', 'pl', 'ps', 'pt', 'ro', 'ru',
+    'sa', 'sd', 'si', 'sk', 'sl', 'sn', 'so', 'sq', 'sr', 'su', 'sv', 'sw',
+    'ta', 'te', 'tg', 'th', 'tk', 'tl', 'tr', 'tt', 'uk', 'ur', 'uz', 'vi',
+    'yi', 'yo', 'zh'
+]);
+
 export const defaultSettings = Object.freeze({
     enabled: false,
     provider: "openrouter",
     api_key: "",
     model: "openai/whisper-large-v3-turbo",
+    transcription_language: "", // Auto lets the model detect the language
     custom_endpoint: "",
     // Timing
     delay: 5,           // seconds of initial silence before auto-continue

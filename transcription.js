@@ -23,6 +23,8 @@ export async function transcribeAndSend(audioBlob, stopListening) {
     }
 
     const providerFormat = provider?.format ?? 'multipart';
+    // Omit the language entirely in Auto mode for both request formats.
+    const language = settings.transcription_language || undefined;
 
     console.log(`🎙️ Transcribing via ${settings.provider} (${providerFormat}), blob: ${audioBlob.size} bytes`);
 
@@ -56,7 +58,8 @@ export async function transcribeAndSend(audioBlob, stopListening) {
                 },
                 body: JSON.stringify({
                     input_audio: { data: base64, format },
-                    model: settings.model
+                    model: settings.model,
+                    language
                 })
             });
         } else {
@@ -64,6 +67,7 @@ export async function transcribeAndSend(audioBlob, stopListening) {
             const formData = new FormData();
             formData.append("file", audioBlob, "recording.webm");
             formData.append("model", settings.model);
+            if (language) formData.append("language", language);
             const headers = settings.api_key?.trim()
                 ? { "Authorization": `Bearer ${settings.api_key.trim()}` }
                 : {};

@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.8.3] - Pre-release
+
+- Add a saved transcription language selector for OpenRouter, Groq and local endpoints. Auto keeps the previous detection behavior. Pick a language to guide recognition when the opening words are ambiguous.
+
 ## [2.8.2] - Pre-release
 
 - Add experimental Double Cook mode: a request-only system nudge followed by a genuinely empty user turn. Existing modes and the default remain unchanged.

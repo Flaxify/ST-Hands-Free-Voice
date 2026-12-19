@@ -1,4 +1,4 @@
-import { PROVIDERS, UI_SELECTORS, defaultSettings } from './constants.js';
+import { PROVIDERS, TRANSCRIPTION_LANGUAGES, UI_SELECTORS, defaultSettings } from './constants.js';
 import { runtimeState } from './state.js';
 import { getSettings } from './settings.js';
 import { getContext } from './sillytavern.js';
@@ -43,8 +43,14 @@ export function addSettingsPanel() {
                 <label>API Key</label>
                 <input type="password" id="hf_api_key" class="text_pole" placeholder="sk-or-... / gsk_...">
 
-                <label>Whisper Model</label>
+                <label for="hf_model">STT Model</label>
                 <input type="text" id="hf_model" class="text_pole" placeholder="openai/whisper-large-v3-turbo">
+
+                <label for="hf_transcription_language">Transcription Language</label>
+                <select id="hf_transcription_language" class="text_pole">
+                    <option value="">Auto (detect language)</option>
+                </select>
+                <small>Use Auto for mixed speech if your model supports it. Choose your main spoken language if detection gets it wrong.</small>
 
                 <div id="hf_custom_endpoint_row" style="display:none">
                     <label>Custom Endpoint URL</label>
@@ -124,6 +130,15 @@ function bindSettingsUI() {
 
     $('#hf_model').val(settings.model).on('input', function () {
         settings.model = this.value.trim();
+        context.saveSettingsDebounced();
+    });
+
+    const names = new Intl.DisplayNames(undefined, { type: 'language' });
+    const languageOptions = TRANSCRIPTION_LANGUAGES
+        .map(code => new Option(`${names.of(code)} (${code})`, code))
+        .sort((a, b) => a.text.localeCompare(b.text));
+    $('#hf_transcription_language').append(languageOptions).val(settings.transcription_language).on('change', function () {
+        settings.transcription_language = this.value;
         context.saveSettingsDebounced();
     });
 

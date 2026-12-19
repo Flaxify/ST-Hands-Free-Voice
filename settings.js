@@ -1,4 +1,4 @@
-import { MODULE_NAME, PROVIDERS, defaultSettings } from './constants.js';
+import { MODULE_NAME, PROVIDERS, TRANSCRIPTION_LANGUAGES, defaultSettings } from './constants.js';
 
 let settings = {};
 
@@ -10,6 +10,9 @@ export function initializeSettings(context) {
 
     migrateOldEndpointSetting();
     applyDefaultSettings();
+    if (!TRANSCRIPTION_LANGUAGES.includes(settings.transcription_language)) {
+        settings.transcription_language = defaultSettings.transcription_language;
+    }
 
     return settings;
 }
