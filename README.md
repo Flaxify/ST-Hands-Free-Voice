@@ -72,7 +72,7 @@ Once installed, open **Extensions → Hands-Free Voice** in the SillyTavern side
 | Field | Description |
 |---|---|
 | **API Provider** | Choose between OpenRouter, Groq, or Local / Custom |
-| **API Key** | Your API key for the selected provider (OpenRouter: `sk-or-...`, Groq: `gsk_...`) |
+| **API Key** | The extension remembers each provider's key and model separately in SillyTavern settings. Changing the custom server's origin clears its key. |
 | **STT Model** | The transcription model to use (e.g. `openai/whisper-large-v3-turbo`) |
 | **Transcription Language** | **Auto** (default) lets the model detect the language for each recording. Choose a language such as German (`de`) if an English opening word often causes incorrect detection. |
 | **Custom Endpoint URL** | Only shown for Local — the base URL of your local STT server (e.g. `http://localhost:8080/v1`) |

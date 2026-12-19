@@ -1,6 +1,6 @@
 import { PROVIDERS, TRANSCRIPTION_LANGUAGES, UI_SELECTORS, defaultSettings } from './constants.js';
 import { runtimeState } from './state.js';
-import { getSettings } from './settings.js';
+import { getSettings, selectProvider, setCustomEndpoint } from './settings.js';
 import { getContext } from './sillytavern.js';
 import { validateSetupBeforeListening } from './validation.js';
 
@@ -113,12 +113,10 @@ function bindSettingsUI() {
     });
 
     $('#hf_provider').val(settings.provider).on('change', function () {
-        settings.provider = this.value;
-        const provider = PROVIDERS[settings.provider];
-        if (provider) {
-            settings.model = provider.defaultModel;
-            $('#hf_model').val(settings.model);
-        }
+        if (settings.enabled) void forceHandsFreeOff('provider changed');
+        selectProvider(this.value);
+        $('#hf_api_key').val(settings.api_key);
+        $('#hf_model').val(settings.model);
         updateCustomEndpointVisibility();
         context.saveSettingsDebounced();
     });
@@ -143,7 +141,9 @@ function bindSettingsUI() {
     });
 
     $('#hf_custom_endpoint').val(settings.custom_endpoint).on('input', function () {
-        settings.custom_endpoint = this.value.trim();
+        if (settings.enabled) void forceHandsFreeOff('endpoint changed');
+        setCustomEndpoint(this.value.trim());
+        $('#hf_api_key').val(settings.api_key);
         context.saveSettingsDebounced();
     });
 

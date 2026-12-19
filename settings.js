@@ -21,9 +21,37 @@ export function getSettings() {
     return settings;
 }
 
+// Keep the active fields compatible with existing installations. Only inactive
+// providers need a saved profile, so clearing a key leaves no stale copy.
+export function selectProvider(next) {
+    if (next === settings.provider || !Object.hasOwn(PROVIDERS, next)) return;
+    const profiles = settings.provider_profiles ??= {};
+    if (Object.hasOwn(PROVIDERS, settings.provider)) {
+        profiles[settings.provider] = { api_key: settings.api_key, model: settings.model };
+    }
+    settings.provider = next;
+    settings.api_key = profiles[next]?.api_key ?? '';
+    settings.model = profiles[next]?.model ?? PROVIDERS[next].defaultModel;
+    delete profiles[next];
+}
+
+export function setCustomEndpoint(endpoint) {
+    if (settings.provider === 'local' && settings.custom_endpoint && settings.api_key) {
+        // Editing the path on one server is fine. Never carry its key to a new host.
+        try {
+            if (new URL(settings.custom_endpoint).origin !== new URL(endpoint).origin) {
+                settings.api_key = '';
+            }
+        } catch {
+            settings.api_key = '';
+        }
+    }
+    settings.custom_endpoint = endpoint;
+}
+
 export function getEffectiveEndpoint() {
     const provider = PROVIDERS[settings.provider];
-    if (!provider) return settings.custom_endpoint || '';
+    if (!provider) return '';
     return settings.provider === 'local'
         ? (settings.custom_endpoint || '').replace(/\/$/, '')
         : provider.endpoint;

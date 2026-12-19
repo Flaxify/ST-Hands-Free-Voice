@@ -6,10 +6,11 @@ import { renderHandsFreeControls } from './ui.js';
 import { reportSetupError } from './validation.js';
 
 export async function transcribeAndSend(audioBlob, stopListening) {
-    const settings = getSettings();
-    const provider = PROVIDERS[settings.provider];
+    // Keep endpoint, credentials and model together across async audio encoding.
+    const { provider: providerId, api_key, model, transcription_language, quote_speech } = getSettings();
+    const provider = PROVIDERS[providerId];
 
-    if (settings.provider !== 'local' && !settings.api_key?.trim()) {
+    if (providerId !== 'local' && !api_key?.trim()) {
         reportSetupError('API key missing for the selected speech-to-text provider. Add it in the extension settings.');
         stopListening();
         return;
@@ -24,9 +25,9 @@ export async function transcribeAndSend(audioBlob, stopListening) {
 
     const providerFormat = provider?.format ?? 'multipart';
     // Omit the language entirely in Auto mode for both request formats.
-    const language = settings.transcription_language || undefined;
+    const language = transcription_language || undefined;
 
-    console.log(`🎙️ Transcribing via ${settings.provider} (${providerFormat}), blob: ${audioBlob.size} bytes`);
+    console.log(`🎙️ Transcribing via ${providerId} (${providerFormat}), blob: ${audioBlob.size} bytes`);
 
     let res;
     try {
@@ -53,12 +54,12 @@ export async function transcribeAndSend(audioBlob, stopListening) {
             res = await fetch(`${endpoint}/audio/transcriptions`, {
                 method: "POST",
                 headers: {
-                    "Authorization": `Bearer ${settings.api_key}`,
+                    "Authorization": `Bearer ${api_key.trim()}`,
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
                     input_audio: { data: base64, format },
-                    model: settings.model,
+                    model,
                     language
                 })
             });
@@ -66,10 +67,10 @@ export async function transcribeAndSend(audioBlob, stopListening) {
             // ── Groq / Local / OpenAI-compatible: multipart FormData ─────────
             const formData = new FormData();
             formData.append("file", audioBlob, "recording.webm");
-            formData.append("model", settings.model);
+            formData.append("model", model);
             if (language) formData.append("language", language);
-            const headers = settings.api_key?.trim()
-                ? { "Authorization": `Bearer ${settings.api_key.trim()}` }
+            const headers = api_key?.trim()
+                ? { "Authorization": `Bearer ${api_key.trim()}` }
                 : {};
 
             res = await fetch(`${endpoint}/audio/transcriptions`, {
@@ -80,8 +81,7 @@ export async function transcribeAndSend(audioBlob, stopListening) {
         }
 
         if (!res.ok) {
-            const errorBody = await res.text();
-            console.error(`❌ Whisper API error ${res.status}:`, errorBody);
+            console.error(`❌ Speech-to-text API error ${res.status}`);
             stopListening();
             return;
         }
@@ -90,10 +90,9 @@ export async function transcribeAndSend(audioBlob, stopListening) {
         let transcribed = (data.text || data.transcript || '').trim();
 
         if (transcribed) {
-            if (settings.quote_speech) {
+            if (quote_speech) {
                 transcribed = `"${transcribed}"`;
             }
-            console.log("📝 Whisper transcribed:", transcribed);
             await sendMessageAsUser(transcribed);
             // Trigger character response
             await getContext().generate('normal');
