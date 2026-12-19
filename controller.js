@@ -12,7 +12,8 @@ function sameChat(a, b) {
 }
 
 function hasDraft() {
-    return !!document.getElementById('send_textarea')?.value?.trim();
+    return !!(document.getElementById('send_textarea')?.value?.trim()
+        || document.getElementById('file_form_input')?.files?.length);
 }
 
 function isCurrent(context, signal) {
@@ -37,7 +38,7 @@ export async function onTTSPlaybackEnded() {
         runtimeState.silenceTimer = null;
         if (!isCurrent(context, signal) || isTTSPlaybackActive()) return stopListening();
         if (!runtimeState.isListening || runtimeState.recorder) return;
-        void autoContinue().catch(error => console.error('[Hands-Free Voice] Cook failed:', error));
+        void autoContinue();
     }, getSettings().delay * 1000);
 }
 
@@ -45,6 +46,7 @@ async function handleRecording(blob, context, signal) {
     let stage = 'Transcription';
     try {
         if (!isCurrent(context, signal)) return;
+        if (hasDraft()) return pauseForDraft();
         if (!validateSetupBeforeListening()) return forceHandsFreeOff('invalid setup');
 
         runtimeState.isTranscribing = true;
@@ -67,7 +69,8 @@ async function handleRecording(blob, context, signal) {
         runtimeState.isTranscribing = false;
         renderHandsFreeControls();
         stage = 'Generating a reply';
-        await context.generate('normal');
+        // The voice message is already in chat. Skip ST's send-if-empty fallback.
+        await context.generate('normal', { automatic_trigger: true });
     } catch (error) {
         if (!isCurrent(context, signal)) return;
         const status = Number.isInteger(error?.status) ? ` (HTTP ${error.status})` : '';
@@ -79,7 +82,7 @@ async function handleRecording(blob, context, signal) {
 }
 
 function pauseForDraft() {
-    reportSetupError('Hands-Free stopped to protect an unsent draft. Finish or clear it before enabling voice again.');
+    reportSetupError('Hands-Free stopped to protect an unsent draft or attachment. Send or clear it before enabling voice again.');
     return forceHandsFreeOff('unsent draft');
 }
 
@@ -101,7 +104,8 @@ export async function autoContinue() {
 
         const { cook_nudge_role: role, cook_nudge_text: text } = getSettings();
 
-        if (context.mainApi === 'openai' && ['system', 'user', 'double'].includes(role) && text?.trim()) {
+        const useNudge = context.mainApi === 'openai' && ['system', 'user', 'double'].includes(role) && !!text?.trim();
+        if (useNudge) {
             if (readyEvent) {
                 let injected = false;
                 listener = payload => {
@@ -117,8 +121,13 @@ export async function autoContinue() {
             }
         }
 
-        // A normal generation creates a new assistant message for TTS.
-        await context.generate('normal');
+        // A send-if-empty user message would prevent the Cook nudge from attaching.
+        // Preserve the original generation options for legacy Cook.
+        await context.generate('normal', listener ? { automatic_trigger: true } : undefined);
+    } catch {
+        if (!isCurrent(context, signal)) return;
+        reportSetupError('Auto-continue failed. Hands-Free is off.');
+        await forceHandsFreeOff('auto-continue failed');
     } finally {
         if (listener) eventSource.removeListener(readyEvent, listener);
         runtimeState.isCooking = false;
