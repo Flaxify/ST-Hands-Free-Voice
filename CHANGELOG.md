@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.9.1] - Pre-release
+
+- Retry an empty or reasoning-only reply once with a new swipe in the same chat message. Voice replies, Cook and Storywriter all wait for the full response before checking.
+- Keep current narration playing during the retry. If both attempts have no text to read, show an error and turn Hands-Free off.
+
 ## [2.9.0] - Pre-release
 
 - Add Storywriter Mode to the main extension panel. It uses the existing Cook settings and SillyTavern's TTS queue to prepare one reply ahead during playback.

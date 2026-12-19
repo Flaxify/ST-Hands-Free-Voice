@@ -349,3 +349,173 @@ test('100 turns of multi-segment narration keep exactly one unread reply', async
     assert.equal(runtimeState.silenceTimer, null);
     assert.equal(runtimeState.ttsEndTimer, null);
 });
+
+const { isEmptyReply } = await import('../empty-reply.js');
+
+test('empty detection ignores hidden reasoning but keeps short answers and non-text payloads', () => {
+    chat.parseReasoningFromString = text => ({ content: text.replace(/^\[hidden\].*?\[\/hidden\]/s, '') });
+    for (const mes of ['', '\n  \u200b', '<think>plan</think>', '<THINKING>unfinished',
+        '<analysis>a</analysis>\n<think>b</think>', '[hidden]custom[/hidden]']) {
+        assert.equal(isEmptyReply({ mes }, chat), true, mes);
+    }
+    assert.equal(isEmptyReply({ mes: '', extra: { reasoning: 'hidden' } }, chat), true);
+    for (const msg of [
+        { mes: 'Ja.', extra: { reasoning: 'hidden' } },
+        { mes: '<think>hidden</think> Nein.' }, { mes: '…' }, { mes: '!' },
+        { mes: '', extra: { display_text: 'Übersetzung' } },
+        { mes: '', is_user: true }, { mes: '', is_system: true },
+        { mes: '', extra: { tool_invocations: [{}] } }, { mes: '', extra: { media: [{}] } }
+    ]) assert.equal(isEmptyReply(msg, chat), false);
+});
+
+function reply(mes = '', extra = {}) {
+    return { mes, extra, swipe_id: 0, swipes: [mes], swipe_info: [{ extra: structuredClone(extra) }] };
+}
+
+// ST's saveReply appends one element when Generate('swipe') completes.
+function saveSwipe(message, text) {
+    assert.equal(message.swipe_id, message.swipes.length);
+    message.swipes.push(text);
+    message.swipe_info.push({ extra: {} });
+    message.mes = text;
+}
+
+test('Storywriter retries only the empty reply while the previous audio is playing', async () => {
+    settings.cook_nudge_role = 'double';
+    const empty = reply('', { reasoning: 'hidden', reasoning_signature: 'old' });
+    const lengths = [];
+    chat.generate = type => {
+        generations.push(type);
+        const prompt = { type, messages: [{ role: 'assistant', content: 'A' }] };
+        eventSource.emit('CHAT_COMPLETION_SETTINGS_READY', prompt);
+        eventSource.emit('CHAT_COMPLETION_SETTINGS_READY', prompt);
+        lengths.push(prompt.messages.length);
+        if (type === 'normal') chat.chat.push(generations.length === 1 ? empty : reply('C'));
+        else {
+            assert.equal(empty.extra.reasoning, undefined);
+            assert.equal(empty.extra.reasoning_signature, undefined);
+            saveSwipe(empty, 'B');
+        }
+    };
+    queueAudio(0);
+    play();
+    await story(true);
+    await tick();
+    assert.deepEqual(generations, ['normal', 'swipe']);
+    assert.deepEqual(lengths, [3, 3]);
+    assert.deepEqual(empty.swipes, ['', 'B']);
+    assert.equal(empty.swipe_info[0].extra.reasoning, 'hidden');
+    assert.equal(chat.chat.length, 2);
+    assert.ok(runtimeState.storywriter);
+    queueAudio(1);
+    end();
+    play();
+    await tick();
+    assert.deepEqual(generations, ['normal', 'swipe', 'normal']);
+});
+
+test('voice reply retries a truncated thinking block without resending the user message', async () => {
+    const empty = reply('<think>unfinished');
+    chat.generate = type => {
+        generations.push(type);
+        if (type === 'normal') chat.chat.push(empty);
+        else saveSwipe(empty, 'Antwort');
+    };
+    await (await record()).onstop();
+    assert.deepEqual(sent, ['Hallo']);
+    assert.deepEqual(generations, ['normal', 'swipe']);
+    assert.equal(chat.chat.at(-1).mes, 'Antwort');
+    assert.equal(settings.enabled, true);
+});
+
+test('two empty results stop automatic requests and allow a fresh start', async () => {
+    const empty = reply(' ');
+    chat.generate = type => {
+        generations.push(type);
+        if (type === 'normal') chat.chat.push(empty);
+        else saveSwipe(empty, '');
+    };
+    await story(true);
+    await tick();
+    assert.deepEqual(generations, ['normal', 'swipe']);
+    assert.equal(settings.enabled, false);
+    assert.equal(runtimeState.storywriter, null);
+    chat.generate = writeNext;
+    await story(true);
+    await tick();
+    assert.equal(generations.length, 3);
+});
+
+test('a stream that eventually contains text never triggers a swipe', async () => {
+    const done = Promise.withResolvers();
+    const partial = reply('', { reasoning: 'thinking' });
+    chat.generate = async type => {
+        generations.push(type);
+        chat.chat.push(partial);
+        await done.promise;
+        partial.mes = 'Ok';
+    };
+    await story(true);
+    await tick();
+    assert.deepEqual(generations, ['normal']);
+    done.resolve();
+    await tick();
+    assert.deepEqual(generations, ['normal']);
+});
+
+test('a manually stopped or switched turn is never retried', async () => {
+    for (const event of ['GENERATION_STOPPED', 'MESSAGE_SWIPED', 'MESSAGE_DELETED', 'MESSAGE_SENT', 'chat change', 'disabled']) {
+        generations.length = 0;
+        chat.generate = async type => {
+            generations.push(type);
+            chat.chat.push(reply());
+            if (event === 'chat change') chat.chatId = 'switched';
+            else if (event === 'disabled') await forceHandsFreeOff();
+            else eventSource.emit(event);
+        };
+        await (await record()).onstop();
+        assert.deepEqual(generations, ['normal'], event);
+    }
+});
+
+test('a rejected swipe keeps the old message and valid swipe index', async () => {
+    const original = reply('', { reasoning: 'kept' });
+    chat.generate = type => {
+        generations.push(type);
+        if (type === 'normal') chat.chat.push(original);
+        else throw new Error('test');
+    };
+    await (await record()).onstop();
+    assert.deepEqual(generations, ['normal', 'swipe']);
+    assert.equal(original.swipe_id, 0);
+    assert.equal(original.extra.reasoning, 'kept');
+    assert.deepEqual(original.swipes, ['']);
+});
+
+test('silence Cook appends a swipe after existing alternatives and cleans up its hooks', async () => {
+    const { autoContinue } = await import('../controller.js');
+    const empty = reply('', { reasoning: 'hidden' });
+    empty.swipes.push('other candidate');
+    empty.swipe_info.push({ extra: {} });
+    chat.generate = type => {
+        generations.push(type);
+        if (type === 'normal') chat.chat.push(empty);
+        else saveSwipe(empty, 'Antwort');
+    };
+    await setHandsFreeEnabled(true);
+    await autoContinue();
+    assert.deepEqual(generations, ['normal', 'swipe']);
+    assert.equal(empty.swipe_id, 2);
+    assert.deepEqual(empty.swipes, ['', 'other candidate', 'Antwort']);
+    assert.equal(eventSource.listenerCount('CHAT_COMPLETION_SETTINGS_READY'), 0);
+    assert.equal(eventSource.listenerCount('GENERATION_STOPPED'), 1); // Storywriter's permanent hook
+    assert.equal(runtimeState.isCooking, false);
+});
+
+test('a cancelled request with no new message cannot swipe an older empty turn', async () => {
+    chat.chat.push(reply());
+    chat.generate = type => { generations.push(type); };
+    await (await record()).onstop();
+    assert.deepEqual(generations, ['normal']);
+    assert.equal(chat.chat.at(-1).swipe_id, 0);
+});

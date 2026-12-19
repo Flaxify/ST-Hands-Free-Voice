@@ -77,6 +77,10 @@ The mode needs a version of SillyTavern that emits `TTS_AUDIO_READY` with messag
 
 Use the **book button** in the chat bar to stop requesting replies. Switching off Storywriter in the drawer restores the previous hands-free mode. A reply already requested can finish and play. Changing chats or reloading turns the mode off.
 
+### Empty replies
+
+When a voice reply, Cook or Storywriter turn finishes with only reasoning or blank text, Hands-Free requests one automatic swipe on that message. The retry uses the same Cook settings and can incur one additional model charge. A short visible answer counts as a reply. If the swipe is also empty, Hands-Free stops and shows a notice.
+
 ### API Settings
 
 | Field | Description |

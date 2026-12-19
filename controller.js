@@ -1,11 +1,12 @@
 import { runtimeState } from './state.js';
 import { getSettings } from './settings.js';
 import { startVoiceDetection, stopListening, stopMicrophone } from './audio.js';
-import { eventSource, event_types, getContext, isTTSPlaybackActive, sendMessageAsUser } from './sillytavern.js';
+import { eventSource, event_types, generateSwipe, getContext, isGenerating, isTTSPlaybackActive, sendMessageAsUser } from './sillytavern.js';
 import { transcribeAudio } from './transcription.js';
 import { forceHandsFreeOff, renderHandsFreeControls } from './ui.js';
 import { reportSetupError, validateSetupBeforeListening } from './validation.js';
 import { appendCookNudge } from './cook-prompt.js';
+import { isEmptyReply } from './empty-reply.js';
 
 export function sameChat(a, b) {
     return a.chatId === b.chatId && a.groupId === b.groupId
@@ -71,7 +72,7 @@ async function handleRecording(blob, context, signal) {
         renderHandsFreeControls();
         stage = 'Generating a reply';
         // The voice message is already in chat. Skip ST's send-if-empty fallback.
-        await context.generate('normal', { automatic_trigger: true });
+        await generateReply(context, signal, { automatic_trigger: true });
     } catch (error) {
         if (!isCurrent(context, signal)) return;
         const status = Number.isInteger(error?.status) ? ` (HTTP ${error.status})` : '';
@@ -87,6 +88,41 @@ function pauseForDraft() {
     return forceHandsFreeOff('unsent draft');
 }
 
+async function generateReply(context, signal, options, cook) {
+    const before = context.chat?.length;
+    let interrupted = false;
+    const interrupt = () => { interrupted = true; };
+    const events = [
+        event_types.GENERATION_STOPPED, event_types.MESSAGE_SWIPED,
+        event_types.MESSAGE_DELETED, event_types.MESSAGE_SENT
+    ].filter(Boolean);
+    const valid = () => !interrupted && isCurrent(context, signal) && !isGenerating();
+    for (const event of events) eventSource.on(event, interrupt);
+
+    try {
+        await context.generate('normal', options);
+        // Wait for the complete stream, including ST's own auto-swipes. Never
+        // reroll an older message when no new assistant turn was stored.
+        if (!valid() || before === undefined || context.chat.length <= before) return;
+        const message = context.chat.at(-1);
+        if (getContext().chat?.at(-1) !== message || !isEmptyReply(message, context)) return;
+        if (hasDraft()) return pauseForDraft();
+
+        // One extra request at most, scoped to this reply and this chat.
+        if (cook) {
+            cook.type = 'swipe';
+            cook.injected = false;
+        }
+        await generateSwipe(context, message, options);
+        if (valid() && context.chat.at(-1) === message && isEmptyReply(message, context)) {
+            reportSetupError('The reply and its automatic swipe both had no text to read. Hands-Free is off.');
+            await forceHandsFreeOff('empty swipe');
+        }
+    } finally {
+        for (const event of events) eventSource.removeListener(event, interrupt);
+    }
+}
+
 export async function autoContinue(story = null) {
     if (runtimeState.storywriter !== story) return;
     const signal = story?.controller.signal ?? runtimeState.capture?.signal;
@@ -95,6 +131,7 @@ export async function autoContinue(story = null) {
     const context = getContext();
     const readyEvent = event_types.CHAT_COMPLETION_SETTINGS_READY;
     let listener;
+    const cook = { type: 'normal', injected: false };
 
     try {
         // Finish microphone cleanup before triggering a new generation.
@@ -109,11 +146,10 @@ export async function autoContinue(story = null) {
         const useNudge = context.mainApi === 'openai' && ['system', 'user', 'double'].includes(role) && !!text?.trim();
         if (useNudge) {
             if (readyEvent) {
-                let injected = false;
                 listener = payload => {
-                    if (injected || !isCurrent(context, signal)) return;
-                    if (appendCookNudge(payload, role, text)) {
-                        injected = true;
+                    if (cook.injected || !isCurrent(context, signal)) return;
+                    if (appendCookNudge(payload, role, text, cook.type)) {
+                        cook.injected = true;
                         console.log(`[Hands-Free Voice] Cook nudge attached (${role})`);
                     }
                 };
@@ -137,7 +173,7 @@ export async function autoContinue(story = null) {
             if (index < 0) throw new Error('No active group speaker');
             options.force_chid = index;
         }
-        await context.generate('normal', options);
+        await generateReply(context, signal, options, cook);
     } catch {
         if (!isCurrent(context, signal)) return;
         reportSetupError('Auto-continue failed. Hands-Free is off.');

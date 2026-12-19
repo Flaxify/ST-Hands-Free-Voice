@@ -5,6 +5,7 @@ import { autoContinue, sameChat } from './controller.js';
 import { stopListening } from './audio.js';
 import { forceHandsFreeOff, renderHandsFreeControls, setHandsFreeEnabled } from './ui.js';
 import { reportSetupError } from './validation.js';
+import { isEmptyReply } from './empty-reply.js';
 
 // ST emits TTS_AUDIO_READY once per item added to its FIFO audio queue.
 // Mirror only message IDs, never audio or text. Track them even while the mode
@@ -37,6 +38,10 @@ export function trackNarration(audio) {
         if (playingId !== undefined || audio.src?.endsWith('/sounds/silence.mp3')) return;
         playingId = queuedIds.shift() ?? null;
         if (!Number.isInteger(playingId)) return;
+        if (playingId === awaitingId) {
+            const context = getContext();
+            if (isEmptyReply(context.chat[playingId], context)) return;
+        }
         if (awaitingId !== undefined && playingId >= awaitingId) awaitingId = undefined;
         const story = runtimeState.storywriter;
         if (!story) return;
@@ -126,7 +131,7 @@ function advanceStory() {
         // this callback. Do not keep waiting for a message that was never made.
         const current = getContext();
         if (sameChat(story.context, current) && awaitingId === last + 1
-            && current.chat.length <= last + 1 && !isGenerating()) {
+            && !isGenerating() && (current.chat.length <= last + 1 || isEmptyReply(current.chat[last + 1], current))) {
             awaitingId = undefined;
             if (runtimeState.storywriter === story) {
                 reportSetupError('Storywriter stopped because no new message was generated.');
